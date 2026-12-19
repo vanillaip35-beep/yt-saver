@@ -1,0 +1,21 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o project.zip -d app_src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - run: gradle assembleDebug -PGITHUB_OWNER=${{ github.repository_owner }} -PGITHUB_REPO=${{ github.event.repository.name }}
+        working-directory: app_src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app_src/app/build/outputs/apk/debug/*.apk
