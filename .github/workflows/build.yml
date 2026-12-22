@@ -1,21 +1,76 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: Build YT Saver APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - run: unzip -o project.zip -d app_src
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack project.zip
+        id: unpack
+        run: |
+          set -e
+          if [ -f project.zip ]; then
+            rm -rf project
+            mkdir -p project
+            unzip -q -o project.zip -d project
+            echo "dir=project" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify project structure
+        run: |
+          set -e
+          DIR="${{ steps.unpack.outputs.dir }}"
+          test -f "$DIR/settings.gradle.kts"
+          test -f "$DIR/app/build.gradle.kts"
+          test -f "$DIR/app/dev.keystore"
+          echo "Building project in: $DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
-      - run: gradle assembleDebug -PGITHUB_OWNER=${{ github.repository_owner }} -PGITHUB_REPO=${{ github.event.repository.name }}
-        working-directory: app_src
-      - uses: actions/upload-artifact@v4
+          gradle-version: '9.6.0'
+
+      - name: Build debug APK
+        working-directory: ${{ steps.unpack.outputs.dir }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app_src/app/build/outputs/apk/debug/*.apk
+          name: yt-saver-debug-apk
+          path: ${{ steps.unpack.outputs.dir }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
