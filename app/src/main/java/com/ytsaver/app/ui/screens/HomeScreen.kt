@@ -1,6 +1,7 @@
 package com.ytsaver.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,11 +51,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import com.ytsaver.app.R
 import com.ytsaver.app.core.MediaPlatform
 import com.ytsaver.app.core.PlatformDetector
 import com.ytsaver.app.data.model.ScreenBackgroundKey
 import com.ytsaver.app.engine.EngineState
+import com.ytsaver.app.engine.OEmbedMetadata
 import com.ytsaver.app.ui.components.HudButton
 import com.ytsaver.app.ui.components.HudHeaderBar
 import com.ytsaver.app.ui.components.HudPanel
@@ -68,6 +73,7 @@ import com.ytsaver.app.ui.viewmodel.AnalysisUiState
 fun HomeScreen(
     urlInput: String,
     clipboardUrl: String?,
+    oEmbedPreview: OEmbedMetadata?,
     engineState: EngineState,
     analysisState: AnalysisUiState,
     onUrlChange: (String) -> Unit,
@@ -317,6 +323,63 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = accent
                         )
+                    }
+                }
+            }
+
+            // Instant oEmbed preview card while/after pasting URL
+            AnimatedVisibility(
+                visible = oEmbedPreview != null &&
+                    (analysisState is AnalysisUiState.Idle || analysisState is AnalysisUiState.Loading)
+            ) {
+                oEmbedPreview?.let { preview ->
+                    HudPanel(
+                        accentBorder = true,
+                        padding = 12.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAnalyze(preview.url) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!preview.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = preview.thumbnailUrl,
+                                    contentDescription = preview.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 96.dp, height = 58.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                PlatformBadge(platform = preview.platform)
+                                if (preview.title.isNotBlank()) {
+                                    Text(
+                                        text = preview.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (preview.author.isNotBlank()) {
+                                    Text(
+                                        text = preview.author,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

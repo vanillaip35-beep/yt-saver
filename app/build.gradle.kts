@@ -34,12 +34,18 @@ android {
 
         if (isBundleTask) {
             ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
         }
     }
 
     signingConfigs {
+        create("dev") {
+            storeFile = file("dev.keystore")
+            storePassword = "ytsaverdev"
+            keyAlias = "ytsaver"
+            keyPassword = "ytsaverdev"
+        }
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_PATH")
             val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
@@ -57,11 +63,11 @@ android {
                 keyAlias = keyAliasEnv
                 keyPassword = keyPasswordEnv
             } else {
-                val debugSigning = signingConfigs.getByName("debug")
-                storeFile = debugSigning.storeFile
-                storePassword = debugSigning.storePassword
-                keyAlias = debugSigning.keyAlias
-                keyPassword = debugSigning.keyPassword
+                val devSigning = signingConfigs.getByName("dev")
+                storeFile = devSigning.storeFile
+                storePassword = devSigning.storePassword
+                keyAlias = devSigning.keyAlias
+                keyPassword = devSigning.keyPassword
             }
         }
     }
@@ -76,7 +82,9 @@ android {
             )
         }
         debug {
+            isDebuggable = false
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("dev")
         }
     }
 
@@ -85,8 +93,8 @@ android {
             abi {
                 isEnable = true
                 reset()
-                include("arm64-v8a", "armeabi-v7a", "x86_64")
-                isUniversalApk = true
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = false
             }
         }
     }
@@ -150,4 +158,5 @@ dependencies {
 
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
+    implementation(libs.youtubedl.aria2c)
 }

@@ -72,6 +72,7 @@ fun YtSaverApp(
     val engineState by viewModel.engineState.collectAsStateWithLifecycle()
     val urlInput by viewModel.urlInput.collectAsStateWithLifecycle()
     val clipboardUrl by viewModel.clipboardUrl.collectAsStateWithLifecycle()
+    val oEmbedPreview by viewModel.oEmbedPreview.collectAsStateWithLifecycle()
     val analysisState by viewModel.analysisState.collectAsStateWithLifecycle()
     val previewState by viewModel.previewState.collectAsStateWithLifecycle()
     val queueTasks by viewModel.queueTasks.collectAsStateWithLifecycle()
@@ -213,13 +214,17 @@ fun YtSaverApp(
                                 is AnalysisUiState.SingleReady -> {
                                     DetailQualityScreen(
                                         video = state.video,
+                                        requestKey = state.requestKey,
                                         previewState = previewState,
                                         onBack = { viewModel.clearAnalysis() },
                                         onLoadPreview = {
-                                            viewModel.loadPreview(state.video.url, state.video.durationSeconds)
+                                            viewModel.loadPreview(state.video, forceFallbackFetch = false)
+                                        },
+                                        onReloadPreviewFallback = {
+                                            viewModel.loadPreview(state.video, forceFallbackFetch = true)
                                         },
                                         onSaveThumbnail = { viewModel.saveVideoThumbnail(state.video) },
-                                        onDownload = { type, quality, noWm, isFrag, startS, endS, subLang, embedSubs ->
+                                        onDownload = { type, quality, noWm, isFrag, startS, endS, preciseCut, subLang, embedSubs ->
                                             viewModel.enqueueSingleDownload(
                                                 video = state.video,
                                                 outputType = type,
@@ -228,6 +233,7 @@ fun YtSaverApp(
                                                 isFragment = isFrag,
                                                 fragmentStartSec = startS,
                                                 fragmentEndSec = endS,
+                                                preciseFragmentCut = preciseCut,
                                                 subtitleLang = subLang,
                                                 embedSubtitles = embedSubs
                                             )
@@ -255,6 +261,7 @@ fun YtSaverApp(
                                     HomeScreen(
                                         urlInput = urlInput,
                                         clipboardUrl = clipboardUrl,
+                                        oEmbedPreview = oEmbedPreview,
                                         engineState = engineState,
                                         analysisState = state,
                                         onUrlChange = { viewModel.setUrlInput(it) },

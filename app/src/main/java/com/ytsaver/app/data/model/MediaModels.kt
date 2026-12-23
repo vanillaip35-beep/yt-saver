@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class MediaOutputType {
     VIDEO_MP4,
+    AUDIO_M4A,
     AUDIO_MP3
 }
 
@@ -37,6 +38,12 @@ data class SubtitleOption(
 )
 
 @Serializable
+data class PreviewStreamInfo(
+    val url: String,
+    val headers: Map<String, String> = emptyMap()
+)
+
+@Serializable
 data class VideoItemInfo(
     val id: String,
     val url: String,
@@ -48,7 +55,10 @@ data class VideoItemInfo(
     val qualityOptions: List<VideoQualityOption>,
     val watermarkFreeOptions: List<VideoQualityOption> = emptyList(),
     val bestAudioSizeBytes: Long,
-    val subtitles: List<SubtitleOption> = emptyList()
+    val subtitles: List<SubtitleOption> = emptyList(),
+    val isMetadataLoading: Boolean = false,
+    val previewStream: PreviewStreamInfo? = null,
+    val infoJsonPath: String? = null
 )
 
 @Serializable
@@ -71,8 +81,3 @@ sealed class MediaAnalysisResult {
         val entries: List<PlaylistEntry>
     ) : MediaAnalysisResult()
 }
-
-data class PreviewStreamInfo(
-    val url: String,
-    val headers: Map<String, String> = emptyMap()
-)

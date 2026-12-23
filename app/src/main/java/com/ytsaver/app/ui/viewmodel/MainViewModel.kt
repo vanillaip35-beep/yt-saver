@@ -29,10 +29,15 @@ import com.ytsaver.app.data.model.VideoCodecPreference
 import com.ytsaver.app.data.model.VideoItemInfo
 import com.ytsaver.app.data.model.VideoQualityOption
 import com.ytsaver.app.engine.EngineState
+import com.ytsaver.app.engine.OEmbedMetadata
 import com.ytsaver.app.engine.StorageSaver
 import com.ytsaver.app.engine.UpdateCheckResult
 import com.ytsaver.app.service.DownloadForegroundService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +52,10 @@ import java.io.File
 sealed class AnalysisUiState {
     data object Idle : AnalysisUiState()
     data class Loading(val url: String) : AnalysisUiState()
-    data class SingleReady(val video: VideoItemInfo) : AnalysisUiState()
+    data class SingleReady(
+        val video: VideoItemInfo,
+        val requestKey: String = video.url
+    ) : AnalysisUiState()
     data class PlaylistReady(val playlist: MediaAnalysisResult.Playlist) : AnalysisUiState()
     data class Error(val error: FriendlyError) : AnalysisUiState()
 }
@@ -67,6 +75,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as YtSaverApplication
     private val httpClient = OkHttpClient()
 
+    private var analyzeJob: Job? = null
+    private var oEmbedPrefetchJob: Job? = null
+    private var previewJob: Job? = null
+
     val appearance: StateFlow<AppearanceSettings> = app.appearanceFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceSettings())
 
@@ -82,6 +94,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _clipboardUrl = MutableStateFlow<String?>(null)
     val clipboardUrl: StateFlow<String?> = _clipboardUrl.asStateFlow()
+
+    private val _oEmbedPreview = MutableStateFlow<OEmbedMetadata?>(null)
+    val oEmbedPreview: StateFlow<OEmbedMetadata?> = _oEmbedPreview.asStateFlow()
 
     private val _analysisState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val analysisState: StateFlow<AnalysisUiState> = _analysisState.asStateFlow()
@@ -100,6 +115,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUrlInput(value: String) {
         _urlInput.value = value
+        oEmbedPrefetchJob?.cancel()
+        val extracted = PlatformDetector.extractFirstUrl(value)
+        if (extracted == null || !PlatformDetector.isValidUrl(extracted)) {
+            _oEmbedPreview.value = null
+            return
+        }
+        val cached = app.oEmbedClient.getCached(extracted)
+        if (cached != null) {
+            _oEmbedPreview.value = cached
+            return
+        }
+        oEmbedPrefetchJob = viewModelScope.launch {
+            delay(150L)
+            val meta = app.oEmbedClient.fetch(extracted)
+            if (_urlInput.value.contains(extracted) || PlatformDetector.extractFirstUrl(_urlInput.value) == extracted) {
+                _oEmbedPreview.value = meta
+            }
+        }
     }
 
     fun consumeUiMessage() {
@@ -133,45 +166,127 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _urlInput.value = extracted
+        analyzeJob?.cancel()
+        previewJob?.cancel()
         _previewState.value = PreviewUiState.Idle
+
+        val preferredCodec = userSettings.value.preferredCodec
+        app.youtubeDlEngine.getCachedAnalysis(extracted, preferredCodec)?.let { cached ->
+            _analysisState.value = when (cached) {
+                is MediaAnalysisResult.SingleVideo -> AnalysisUiState.SingleReady(cached.video)
+                is MediaAnalysisResult.Playlist -> AnalysisUiState.PlaylistReady(cached)
+            }
+            return
+        }
+
         _analysisState.value = AnalysisUiState.Loading(extracted)
 
-        viewModelScope.launch {
-            try {
-                val result = app.youtubeDlEngine.analyzeUrl(
+        analyzeJob = viewModelScope.launch {
+            val ytDlpDeferred = async {
+                app.youtubeDlEngine.analyzeUrl(
                     url = extracted,
-                    preferredCodec = userSettings.value.preferredCodec
+                    preferredCodec = preferredCodec
                 )
+            }
+
+            val looksLikeExplicitPlaylist = isExplicitPlaylistUrl(extracted)
+            if (!looksLikeExplicitPlaylist) {
+                launch {
+                    val oembed = app.oEmbedClient.getCached(extracted)
+                        ?: app.oEmbedClient.fetch(extracted)
+                    if (oembed != null && ytDlpDeferred.isActive) {
+                        _oEmbedPreview.value = oembed
+                        val current = _analysisState.value
+                        if (current is AnalysisUiState.Loading && current.url == extracted) {
+                            _analysisState.value = AnalysisUiState.SingleReady(
+                                video = VideoItemInfo(
+                                    id = extracted.hashCode().toString(),
+                                    url = extracted,
+                                    title = oembed.title.ifBlank { oembed.platform.displayName },
+                                    author = oembed.author,
+                                    durationSeconds = 0L,
+                                    thumbnailUrl = oembed.thumbnailUrl,
+                                    platform = oembed.platform,
+                                    qualityOptions = emptyList(),
+                                    watermarkFreeOptions = emptyList(),
+                                    bestAudioSizeBytes = 0L,
+                                    subtitles = emptyList(),
+                                    isMetadataLoading = true
+                                ),
+                                requestKey = extracted
+                            )
+                        }
+                    }
+                }
+            }
+
+            try {
+                val result = ytDlpDeferred.await()
                 _analysisState.value = when (result) {
-                    is MediaAnalysisResult.SingleVideo -> AnalysisUiState.SingleReady(result.video)
+                    is MediaAnalysisResult.SingleVideo -> AnalysisUiState.SingleReady(
+                        video = result.video,
+                        requestKey = extracted
+                    )
                     is MediaAnalysisResult.Playlist -> AnalysisUiState.PlaylistReady(result)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Throwable) {
                 _analysisState.value = AnalysisUiState.Error(ErrorMapper.map(app, e))
             }
         }
     }
 
+    private fun isExplicitPlaylistUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("/playlist?") ||
+            lower.contains("/sets/") ||
+            (lower.contains("list=") && !lower.contains("watch?v=") && !lower.contains("youtu.be/"))
+    }
+
     fun clearAnalysis() {
+        analyzeJob?.cancel()
+        previewJob?.cancel()
         _analysisState.value = AnalysisUiState.Idle
         _previewState.value = PreviewUiState.Idle
     }
 
-    fun loadPreview(videoUrl: String, durationSeconds: Long) {
-        if (_previewState.value is PreviewUiState.Loading || _previewState.value is PreviewUiState.Ready) {
+    fun loadPreview(video: VideoItemInfo, forceFallbackFetch: Boolean = false) {
+        if (video.isMetadataLoading) return
+        if (!forceFallbackFetch && (_previewState.value is PreviewUiState.Loading || _previewState.value is PreviewUiState.Ready)) {
             return
         }
+
+        val cachedStream = if (!forceFallbackFetch) video.previewStream else null
+        if (cachedStream != null) {
+            _previewState.value = PreviewUiState.Ready(stream = cachedStream, frames = emptyList())
+            previewJob?.cancel()
+            previewJob = viewModelScope.launch {
+                val frames = app.youtubeDlEngine.extractVideoThumbnails(
+                    cachedStream,
+                    video.durationSeconds,
+                    count = 8
+                )
+                val current = _previewState.value
+                if (current is PreviewUiState.Ready && current.stream.url == cachedStream.url && frames.isNotEmpty()) {
+                    _previewState.value = current.copy(frames = frames)
+                }
+            }
+            return
+        }
+
+        previewJob?.cancel()
         _previewState.value = PreviewUiState.Loading
-        viewModelScope.launch {
-            val stream = app.youtubeDlEngine.getPreviewStreamUrl(videoUrl)
+        previewJob = viewModelScope.launch {
+            val stream = app.youtubeDlEngine.getPreviewStreamUrl(video.url)
             if (stream == null) {
                 _previewState.value = PreviewUiState.Unavailable
                 return@launch
             }
             _previewState.value = PreviewUiState.Ready(stream = stream, frames = emptyList())
-            val frames = app.youtubeDlEngine.extractVideoThumbnails(stream, durationSeconds, count = 8)
+            val frames = app.youtubeDlEngine.extractVideoThumbnails(stream, video.durationSeconds, count = 8)
             val current = _previewState.value
-            if (current is PreviewUiState.Ready && frames.isNotEmpty()) {
+            if (current is PreviewUiState.Ready && current.stream.url == stream.url && frames.isNotEmpty()) {
                 _previewState.value = current.copy(frames = frames)
             }
         }
@@ -185,14 +300,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         isFragment: Boolean,
         fragmentStartSec: Long,
         fragmentEndSec: Long,
+        preciseFragmentCut: Boolean,
         subtitleLang: String?,
         embedSubtitles: Boolean
     ) {
         val codecPref = userSettings.value.preferredCodec
-        val qualityLabel = if (outputType == MediaOutputType.AUDIO_MP3) {
-            "MP3 320k"
-        } else {
-            selectedQuality?.label ?: app.getString(R.string.best_available)
+        val qualityLabel = when (outputType) {
+            MediaOutputType.AUDIO_M4A -> "M4A"
+            MediaOutputType.AUDIO_MP3 -> "MP3 320k"
+            MediaOutputType.VIDEO_MP4 -> selectedQuality?.label ?: app.getString(R.string.best_available)
         }
 
         val formatSelector = buildFormatSelector(
@@ -203,10 +319,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             codecPreference = codecPref
         )
 
-        val fullSize = if (outputType == MediaOutputType.AUDIO_MP3) {
-            video.bestAudioSizeBytes
-        } else {
-            selectedQuality?.approxSizeBytes ?: 0L
+        val fullSize = when (outputType) {
+            MediaOutputType.AUDIO_M4A, MediaOutputType.AUDIO_MP3 -> video.bestAudioSizeBytes
+            MediaOutputType.VIDEO_MP4 -> selectedQuality?.approxSizeBytes ?: 0L
         }
         val estimatedBytes = if (isFragment && fragmentEndSec > fragmentStartSec && video.durationSeconds > 0) {
             FormatUtils.estimateSectionBytes(
@@ -233,9 +348,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isFragment = isFragment,
             fragmentStartSec = fragmentStartSec,
             fragmentEndSec = fragmentEndSec,
+            preciseFragmentCut = preciseFragmentCut,
             subtitleLang = subtitleLang,
             embedSubtitles = embedSubtitles,
-            estimatedBytes = estimatedBytes
+            estimatedBytes = estimatedBytes,
+            infoJsonPath = video.infoJsonPath
         )
 
         viewModelScope.launch {
@@ -255,14 +372,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val codecPref = userSettings.value.preferredCodec
         val tasks = selectedEntries.map { entry ->
             val qualityLabel = when {
+                outputType == MediaOutputType.AUDIO_M4A -> "M4A"
                 outputType == MediaOutputType.AUDIO_MP3 -> "MP3 320k"
                 maxHeight != null -> "${maxHeight}p"
                 else -> app.getString(R.string.best_available)
             }
-            val selector = if (outputType == MediaOutputType.AUDIO_MP3) {
-                "bestaudio/best"
-            } else {
-                buildGenericVideoSelector(maxHeight, codecPref)
+            val selector = when (outputType) {
+                MediaOutputType.AUDIO_M4A -> "bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio/best"
+                MediaOutputType.AUDIO_MP3 -> "bestaudio/best"
+                MediaOutputType.VIDEO_MP4 -> buildGenericVideoSelector(maxHeight, codecPref)
             }
             DownloadTask(
                 spec = DownloadRequestSpec(
@@ -293,6 +411,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         tiktokNoWatermark: Boolean,
         codecPreference: VideoCodecPreference
     ): String {
+        if (outputType == MediaOutputType.AUDIO_M4A) {
+            return "bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio/best"
+        }
         if (outputType == MediaOutputType.AUDIO_MP3) {
             return "bestaudio/best"
         }
@@ -391,7 +512,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateUserSettings(transform: (UserSettings) -> UserSettings) {
         viewModelScope.launch {
             app.preferencesRepository.updateUserSettings(transform)
-            // Re-evaluate queue if Wi-Fi only or concurrency changed
             DownloadForegroundService.sendAction(app, DownloadForegroundService.ACTION_START_SYNC)
         }
     }

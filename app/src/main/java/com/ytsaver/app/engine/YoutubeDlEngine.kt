@@ -3,6 +3,7 @@ package com.ytsaver.app.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -11,6 +12,7 @@ import com.ytsaver.app.core.FormatUtils
 import com.ytsaver.app.core.MediaPlatform
 import com.ytsaver.app.core.PlatformDetector
 import com.ytsaver.app.data.model.DownloadRequestSpec
+import com.ytsaver.app.data.model.DownloadStage
 import com.ytsaver.app.data.model.MediaAnalysisResult
 import com.ytsaver.app.data.model.MediaOutputType
 import com.ytsaver.app.data.model.PlaylistEntry
@@ -30,7 +32,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class EngineState(
     val isReady: Boolean = false,
@@ -46,7 +50,23 @@ class YoutubeDlEngine(private val appContext: Context) {
     private val _state = MutableStateFlow(EngineState())
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
+    @Volatile
+    private var aria2cReady: Boolean = false
+
+    private data class CachedAnalysis(
+        val result: MediaAnalysisResult,
+        val timestampMs: Long
+    )
+
+    private val analysisCache = ConcurrentHashMap<String, CachedAnalysis>()
+    private val infoCacheDir: File by lazy {
+        File(appContext.cacheDir, "info_json_cache").apply { mkdirs() }
+    }
+
     private val speedRegex = Regex("""at\s+([0-9.]+\s*[KMGTP]?i?B/s)""", RegexOption.IGNORE_CASE)
+    private val ariaSpeedRegex = Regex("""DL:([0-9.]+\s*[KMGTP]?i?B)""", RegexOption.IGNORE_CASE)
+    private val ffmpegTimeRegex = Regex("""time=(\d{2}:\d{2}:\d{2})""")
+    private val ffmpegSpeedRegex = Regex("""speed=\s*([0-9.]+x)""")
 
     suspend fun ensureInitialized(): Boolean = initMutex.withLock {
         if (_state.value.isReady) return@withLock true
@@ -55,6 +75,10 @@ class YoutubeDlEngine(private val appContext: Context) {
             try {
                 YoutubeDL.getInstance().init(appContext)
                 FFmpeg.getInstance().init(appContext)
+                aria2cReady = runCatching {
+                    Aria2c.getInstance().init(appContext)
+                    true
+                }.getOrDefault(false)
                 val ver = runCatching {
                     YoutubeDL.getInstance().version(appContext)
                         ?: YoutubeDL.getInstance().versionName(appContext)
@@ -100,19 +124,48 @@ class YoutubeDlEngine(private val appContext: Context) {
         }
     }
 
-    suspend fun analyzeUrl(
+    fun getCachedAnalysis(
         url: String,
         preferredCodec: VideoCodecPreference
+    ): MediaAnalysisResult? {
+        val key = cacheKey(url, preferredCodec)
+        val cached = analysisCache[key] ?: return null
+        val ageMs = System.currentTimeMillis() - cached.timestampMs
+        if (ageMs > ANALYSIS_CACHE_TTL_MS) {
+            analysisCache.remove(key)
+            return null
+        }
+        val result = cached.result
+        if (result is MediaAnalysisResult.SingleVideo) {
+            val jsonPath = result.video.infoJsonPath
+            if (jsonPath != null && !File(jsonPath).exists()) {
+                analysisCache.remove(key)
+                return null
+            }
+        }
+        return result
+    }
+
+    suspend fun analyzeUrl(
+        url: String,
+        preferredCodec: VideoCodecPreference,
+        forceRefresh: Boolean = false
     ): MediaAnalysisResult = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        if (!forceRefresh) {
+            getCachedAnalysis(cleanUrl, preferredCodec)?.let { return@withContext it }
+        }
+
         if (!ensureInitialized()) {
             throw YoutubeDLException(_state.value.initError ?: "Engine initialization failed")
         }
 
-        val request = YoutubeDLRequest(url.trim()).apply {
+        val request = YoutubeDLRequest(cleanUrl).apply {
             addOption("--dump-single-json")
             addOption("--flat-playlist")
             addOption("--no-warnings")
             addOption("--no-check-certificates")
+            addOption("--socket-timeout", "20")
         }
 
         val response = YoutubeDL.getInstance().execute(request, null, null)
@@ -126,11 +179,11 @@ class YoutubeDlEngine(private val appContext: Context) {
         val entriesArray = root.optJSONArray("entries")
 
         if (type == "playlist" && entriesArray != null && entriesArray.length() > 1) {
-            val entries = parsePlaylistEntries(entriesArray, url)
+            val entries = parsePlaylistEntries(entriesArray, cleanUrl)
             if (entries.isNotEmpty()) {
-                val platform = PlatformDetector.detect(url, root.optString("extractor_key"))
-                return@withContext MediaAnalysisResult.Playlist(
-                    id = root.optString("id", url.hashCode().toString()),
+                val platform = PlatformDetector.detect(cleanUrl, root.optString("extractor_key"))
+                val playlistResult = MediaAnalysisResult.Playlist(
+                    id = root.optString("id", cleanUrl.hashCode().toString()),
                     title = root.optString("title", "Playlist"),
                     author = root.optString("uploader").ifBlank {
                         root.optString("channel", "Unknown")
@@ -138,6 +191,9 @@ class YoutubeDlEngine(private val appContext: Context) {
                     platform = platform,
                     entries = entries
                 )
+                analysisCache[cacheKey(cleanUrl, preferredCodec)] =
+                    CachedAnalysis(playlistResult, System.currentTimeMillis())
+                return@withContext playlistResult
             }
         }
 
@@ -149,14 +205,23 @@ class YoutubeDlEngine(private val appContext: Context) {
             } else {
                 val entryUrl = first?.optString("url")?.ifBlank {
                     first.optString("webpage_url")
-                } ?: url
-                return@withContext analyzeSingleVideoExact(entryUrl, preferredCodec)
+                } ?: cleanUrl
+                val single = analyzeSingleVideoExact(entryUrl, preferredCodec)
+                analysisCache[cacheKey(cleanUrl, preferredCodec)] =
+                    CachedAnalysis(single, System.currentTimeMillis())
+                return@withContext single
             }
         } else {
             root
         }
 
-        MediaAnalysisResult.SingleVideo(parseSingleVideoJson(videoJson, url, preferredCodec))
+        val infoJsonFile = saveInfoJson(cleanUrl, videoJson)
+        val singleResult = MediaAnalysisResult.SingleVideo(
+            parseSingleVideoJson(videoJson, cleanUrl, preferredCodec, infoJsonFile?.absolutePath)
+        )
+        analysisCache[cacheKey(cleanUrl, preferredCodec)] =
+            CachedAnalysis(singleResult, System.currentTimeMillis())
+        singleResult
     }
 
     private fun analyzeSingleVideoExact(
@@ -168,15 +233,45 @@ class YoutubeDlEngine(private val appContext: Context) {
             addOption("--no-playlist")
             addOption("--no-warnings")
             addOption("--no-check-certificates")
+            addOption("--socket-timeout", "20")
         }
         val response = YoutubeDL.getInstance().execute(request, null, null)
         val jsonLine = response.out.trim()
             .lines()
             .lastOrNull { it.trim().startsWith("{") }
             ?: throw YoutubeDLException(response.err.ifBlank { "Empty video metadata" })
+        val videoJson = JSONObject(jsonLine)
+        val infoJsonFile = saveInfoJson(url, videoJson)
         return MediaAnalysisResult.SingleVideo(
-            parseSingleVideoJson(JSONObject(jsonLine), url, preferredCodec)
+            parseSingleVideoJson(videoJson, url, preferredCodec, infoJsonFile?.absolutePath)
         )
+    }
+
+    private fun saveInfoJson(url: String, json: JSONObject): File? = runCatching {
+        pruneOldInfoCache()
+        val key = sha256Hex(url)
+        val file = File(infoCacheDir, "info_$key.json")
+        file.writeText(json.toString())
+        file
+    }.getOrNull()
+
+    private fun pruneOldInfoCache() {
+        val cutoff = System.currentTimeMillis() - INFO_JSON_MAX_AGE_MS
+        val files = infoCacheDir.listFiles() ?: return
+        files.filter { it.lastModified() < cutoff }.forEach { it.delete() }
+        if (files.size > 30) {
+            files.sortedBy { it.lastModified() }
+                .take(files.size - 30)
+                .forEach { it.delete() }
+        }
+    }
+
+    private fun cacheKey(url: String, codec: VideoCodecPreference): String =
+        "${url.trim()}|${codec.name}"
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
     }
 
     private fun parsePlaylistEntries(array: JSONArray, fallbackBaseUrl: String): List<PlaylistEntry> {
@@ -209,7 +304,8 @@ class YoutubeDlEngine(private val appContext: Context) {
     private fun parseSingleVideoJson(
         root: JSONObject,
         fallbackUrl: String,
-        preferredCodec: VideoCodecPreference
+        preferredCodec: VideoCodecPreference,
+        infoJsonPath: String?
     ): VideoItemInfo {
         val webpageUrl = root.optString("webpage_url").ifBlank { fallbackUrl }
         val extractorKey = root.optString("extractor_key").ifBlank { root.optString("extractor") }
@@ -254,6 +350,7 @@ class YoutubeDlEngine(private val appContext: Context) {
         }
 
         val subtitles = parseSubtitles(root)
+        val previewStream = extractPreviewStreamFromJson(root, parsedFormats)
 
         return VideoItemInfo(
             id = root.optString("id", webpageUrl.hashCode().toString()),
@@ -266,7 +363,10 @@ class YoutubeDlEngine(private val appContext: Context) {
             qualityOptions = qualityAll,
             watermarkFreeOptions = qualityNoWm,
             bestAudioSizeBytes = bestAudioSize,
-            subtitles = subtitles
+            subtitles = subtitles,
+            isMetadataLoading = false,
+            previewStream = previewStream,
+            infoJsonPath = infoJsonPath
         )
     }
 
@@ -281,13 +381,22 @@ class YoutubeDlEngine(private val appContext: Context) {
         val tbr: Double,
         val abr: Double,
         val formatNote: String,
-        val sizeBytes: Long
+        val sizeBytes: Long,
+        val url: String,
+        val protocol: String,
+        val httpHeaders: Map<String, String>
     ) {
         val hasVideo: Boolean get() = vcodec != "none" && vcodec.isNotBlank() && height > 0
         val hasAudio: Boolean get() = acodec != "none" && acodec.isNotBlank()
         val isWatermarked: Boolean
             get() = formatId.contains("watermark", ignoreCase = true) ||
                 formatNote.contains("watermark", ignoreCase = true)
+        val isDirectHttp: Boolean
+            get() {
+                if (!url.startsWith("http", ignoreCase = true)) return false
+                val p = protocol.lowercase()
+                return p.isBlank() || p == "http" || p == "https"
+            }
     }
 
     private fun parseRawFormats(array: JSONArray, durationSec: Long): List<RawFormat> {
@@ -314,6 +423,9 @@ class YoutubeDlEngine(private val appContext: Context) {
                 tbr > 0.0 && durationSec > 0L -> estimateBytesFromBitrate(tbr, durationSec)
                 else -> 0L
             }
+            val url = f.optString("url")
+            val protocol = f.optString("protocol")
+            val headers = extractHeaders(f.optJSONObject("http_headers"))
             list += RawFormat(
                 formatId = formatId,
                 ext = ext,
@@ -325,10 +437,70 @@ class YoutubeDlEngine(private val appContext: Context) {
                 tbr = tbr,
                 abr = abr,
                 formatNote = note,
-                sizeBytes = size
+                sizeBytes = size,
+                url = url,
+                protocol = protocol,
+                httpHeaders = headers
             )
         }
         return list
+    }
+
+    private fun extractHeaders(obj: JSONObject?): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val map = LinkedHashMap<String, String>()
+        obj.keys().forEach { k ->
+            val v = obj.optString(k)
+            if (v.isNotBlank()) map[k] = v
+        }
+        return map
+    }
+
+    private fun extractPreviewStreamFromJson(
+        root: JSONObject,
+        formats: List<RawFormat>
+    ): PreviewStreamInfo? {
+        val rootHeaders = extractHeaders(root.optJSONObject("http_headers"))
+        val muxedHttp = formats.filter { it.hasVideo && it.hasAudio && it.url.startsWith("http", true) }
+
+        val bestDirect720 = muxedHttp
+            .filter { it.isDirectHttp && it.height in 1..720 }
+            .sortedWith(
+                compareByDescending<RawFormat> { it.height }
+                    .thenByDescending { it.ext.equals("mp4", true) }
+                    .thenByDescending { it.tbr }
+            )
+            .firstOrNull()
+
+        val bestAny720 = bestDirect720 ?: muxedHttp
+            .filter { it.height in 1..720 }
+            .sortedWith(
+                compareByDescending<RawFormat> { it.isDirectHttp }
+                    .thenByDescending { it.height }
+                    .thenByDescending { it.ext.equals("mp4", true) }
+            )
+            .firstOrNull()
+
+        val bestAnyMuxed = bestAny720 ?: muxedHttp
+            .sortedWith(
+                compareByDescending<RawFormat> { it.isDirectHttp }
+                    .thenBy { if (it.height > 0) it.height else Int.MAX_VALUE }
+            )
+            .firstOrNull()
+
+        if (bestAnyMuxed != null) {
+            return PreviewStreamInfo(
+                url = bestAnyMuxed.url,
+                headers = bestAnyMuxed.httpHeaders.ifEmpty { rootHeaders }
+            )
+        }
+
+        val rootUrl = root.optString("url")
+        if (rootUrl.startsWith("http", ignoreCase = true)) {
+            return PreviewStreamInfo(url = rootUrl, headers = rootHeaders)
+        }
+
+        return null
     }
 
     private fun buildQualityOptions(
@@ -493,6 +665,7 @@ class YoutubeDlEngine(private val appContext: Context) {
                 addOption("--dump-single-json")
                 addOption("--no-playlist")
                 addOption("--no-warnings")
+                addOption("--socket-timeout", "20")
             }
             val response = YoutubeDL.getInstance().execute(request, null, null)
             val jsonLine = response.out.trim().lines().lastOrNull { it.trim().startsWith("{") }
@@ -500,13 +673,10 @@ class YoutubeDlEngine(private val appContext: Context) {
                 val obj = JSONObject(jsonLine)
                 val streamUrl = obj.optString("url")
                 if (streamUrl.startsWith("http")) {
-                    val headers = mutableMapOf<String, String>()
-                    obj.optJSONObject("http_headers")?.let { hdrObj ->
-                        hdrObj.keys().forEach { k ->
-                            headers[k] = hdrObj.optString(k)
-                        }
-                    }
-                    return@runCatching PreviewStreamInfo(streamUrl, headers)
+                    return@runCatching PreviewStreamInfo(
+                        streamUrl,
+                        extractHeaders(obj.optJSONObject("http_headers"))
+                    )
                 }
             }
             // Fallback to direct -g
@@ -515,6 +685,7 @@ class YoutubeDlEngine(private val appContext: Context) {
                 addOption("-g")
                 addOption("--no-playlist")
                 addOption("--no-warnings")
+                addOption("--socket-timeout", "20")
             }
             val direct = YoutubeDL.getInstance().execute(fallbackReq, null, null).out
                 .lines().firstOrNull { it.startsWith("http") }
@@ -564,39 +735,195 @@ class YoutubeDlEngine(private val appContext: Context) {
         outputDir: File,
         tempDir: File,
         baseFileName: String,
-        onProgress: (progress: Float, etaSeconds: Long, speed: String, isProcessing: Boolean) -> Unit
+        onProgress: (progress: Float, etaSeconds: Long, speed: String, stage: DownloadStage, detail: String) -> Unit
     ): List<File> {
         outputDir.mkdirs()
         tempDir.mkdirs()
 
-        val request = YoutubeDLRequest(spec.sourceUrl).apply {
+        val validInfoJson = spec.infoJsonPath
+            ?.let { File(it) }
+            ?.takeIf {
+                it.exists() &&
+                    it.length() > 0L &&
+                    (System.currentTimeMillis() - it.lastModified()) < INFO_JSON_MAX_AGE_MS
+            }
+
+        val useAria2c = aria2cReady &&
+            !spec.isFragment &&
+            spec.estimatedBytes >= ARIA2C_MIN_BYTES
+
+        onProgress(-1f, -1L, "", DownloadStage.PREPARING, "")
+
+        try {
+            runDownloadAttempt(
+                taskId = taskId,
+                spec = spec,
+                outputDir = outputDir,
+                tempDir = tempDir,
+                baseFileName = baseFileName,
+                infoJsonFile = validInfoJson,
+                useAria2c = useAria2c,
+                onProgress = onProgress
+            )
+        } catch (e: YoutubeDLException) {
+            if (validInfoJson == null && !useAria2c) throw e
+
+            // Cached URLs may have expired or aria2c may have failed on a specific host; retry from URL
+            onProgress(-1f, -1L, "", DownloadStage.FETCHING_INFO, "")
+            try {
+                runDownloadAttempt(
+                    taskId = taskId,
+                    spec = spec,
+                    outputDir = outputDir,
+                    tempDir = tempDir,
+                    baseFileName = baseFileName,
+                    infoJsonFile = null,
+                    useAria2c = useAria2c && validInfoJson != null,
+                    onProgress = onProgress
+                )
+            } catch (retryErr: YoutubeDLException) {
+                if (!(useAria2c && validInfoJson != null)) throw retryErr
+                onProgress(-1f, -1L, "", DownloadStage.FETCHING_INFO, "")
+                runDownloadAttempt(
+                    taskId = taskId,
+                    spec = spec,
+                    outputDir = outputDir,
+                    tempDir = tempDir,
+                    baseFileName = baseFileName,
+                    infoJsonFile = null,
+                    useAria2c = false,
+                    onProgress = onProgress
+                )
+            }
+        }
+
+        return outputDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.length() }
+            ?: emptyList()
+    }
+
+    private fun runDownloadAttempt(
+        taskId: String,
+        spec: DownloadRequestSpec,
+        outputDir: File,
+        tempDir: File,
+        baseFileName: String,
+        infoJsonFile: File?,
+        useAria2c: Boolean,
+        onProgress: (progress: Float, etaSeconds: Long, speed: String, stage: DownloadStage, detail: String) -> Unit
+    ) {
+        val request = buildDownloadRequest(
+            spec = spec,
+            outputDir = outputDir,
+            tempDir = tempDir,
+            baseFileName = baseFileName,
+            infoJsonFile = infoJsonFile,
+            useAria2c = useAria2c
+        )
+
+        YoutubeDL.getInstance().execute(request, taskId) { progress, etaInSeconds, line ->
+            val speed = speedRegex.find(line)?.groupValues?.getOrNull(1)
+                ?: ariaSpeedRegex.find(line)?.groupValues?.getOrNull(1)?.let { "$it/s" }
+                ?: ffmpegSpeedRegex.find(line)?.groupValues?.getOrNull(1)
+                ?: ""
+
+            val stage = when {
+                line.contains("[Merger]", true) -> DownloadStage.MERGING_FFMPEG
+                line.contains("[ExtractAudio]", true) -> DownloadStage.EXTRACTING_AUDIO
+                line.contains("[EmbedThumbnail]", true) ||
+                    line.contains("[Metadata]", true) -> DownloadStage.EMBEDDING_METADATA
+                spec.isFragment && (
+                    line.contains("[ffmpeg]", true) ||
+                        line.contains("frame=", true) ||
+                        line.contains("time=", true) ||
+                        line.contains("size=", true)
+                    ) -> DownloadStage.CUTTING_FRAGMENT
+                line.contains("[info]", true) ||
+                    line.contains("Extracting", true) -> DownloadStage.FETCHING_INFO
+                line.contains("[download]", true) ||
+                    line.contains("[#", true) ||
+                    progress >= 0f -> DownloadStage.DOWNLOADING
+                else -> DownloadStage.PREPARING
+            }
+
+            val detail = if (stage == DownloadStage.CUTTING_FRAGMENT) {
+                ffmpegTimeRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+            } else {
+                ""
+            }
+
+            val effectiveProgress = when {
+                stage != DownloadStage.DOWNLOADING -> -1f
+                progress < 0f -> -1f
+                else -> progress.coerceIn(0f, 100f)
+            }
+
+            onProgress(effectiveProgress, etaInSeconds, speed, stage, detail)
+        }
+    }
+
+    private fun buildDownloadRequest(
+        spec: DownloadRequestSpec,
+        outputDir: File,
+        tempDir: File,
+        baseFileName: String,
+        infoJsonFile: File?,
+        useAria2c: Boolean
+    ): YoutubeDLRequest {
+        val request = if (infoJsonFile != null) {
+            YoutubeDLRequest(emptyList()).apply {
+                addOption("--load-info-json", infoJsonFile.absolutePath)
+            }
+        } else {
+            YoutubeDLRequest(spec.sourceUrl)
+        }
+
+        return request.apply {
             addOption("--no-mtime")
             addOption("--no-playlist")
             addOption("--continue")
             addOption("--newline")
             addOption("--no-warnings")
             addOption("--no-check-certificates")
+            addOption("--concurrent-fragments", "8")
+            addOption("--retries", "10")
+            addOption("--fragment-retries", "10")
+            addOption("--socket-timeout", "20")
             addOption("-P", "temp:${tempDir.absolutePath}")
             addOption("-o", "${outputDir.absolutePath}/$baseFileName.%(ext)s")
 
-            if (spec.outputType == MediaOutputType.AUDIO_MP3) {
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "0")
-                addOption("--embed-thumbnail")
-                addOption("--add-metadata")
-            } else {
-                addOption("-f", spec.formatSelector)
-                addOption("--merge-output-format", "mp4")
-                addOption("--add-metadata")
-                if (!spec.subtitleLang.isNullOrBlank()) {
-                    addOption("--write-subs")
-                    addOption("--write-auto-subs")
-                    addOption("--sub-langs", spec.subtitleLang)
-                    if (spec.embedSubtitles) {
-                        addOption("--embed-subs")
-                    } else {
-                        addOption("--convert-subs", "srt")
+            if (useAria2c) {
+                addOption("--downloader", "libaria2c.so")
+            }
+
+            when (spec.outputType) {
+                MediaOutputType.AUDIO_M4A -> {
+                    addOption("-f", spec.formatSelector)
+                    addOption("-x")
+                    addOption("--audio-format", "m4a")
+                    addOption("--embed-thumbnail")
+                    addOption("--add-metadata")
+                }
+                MediaOutputType.AUDIO_MP3 -> {
+                    addOption("-f", spec.formatSelector)
+                    addOption("-x")
+                    addOption("--audio-format", "mp3")
+                    addOption("--audio-quality", "0")
+                    addOption("--embed-thumbnail")
+                    addOption("--add-metadata")
+                }
+                MediaOutputType.VIDEO_MP4 -> {
+                    addOption("-f", spec.formatSelector)
+                    addOption("--merge-output-format", "mp4")
+                    addOption("--add-metadata")
+                    if (!spec.subtitleLang.isNullOrBlank()) {
+                        addOption("--write-subs")
+                        addOption("--write-auto-subs")
+                        addOption("--sub-langs", spec.subtitleLang)
+                        if (spec.embedSubtitles) {
+                            addOption("--embed-subs")
+                        } else {
+                            addOption("--convert-subs", "srt")
+                        }
                     }
                 }
             }
@@ -605,25 +932,20 @@ class YoutubeDlEngine(private val appContext: Context) {
                 val startStr = FormatUtils.formatFullHms(spec.fragmentStartSec)
                 val endStr = FormatUtils.formatFullHms(spec.fragmentEndSec)
                 addOption("--download-sections", "*$startStr-$endStr")
-                addOption("--force-keyframes-at-cuts")
+                if (spec.preciseFragmentCut) {
+                    addOption("--force-keyframes-at-cuts")
+                }
             }
         }
-
-        YoutubeDL.getInstance().execute(request, taskId) { progress, etaInSeconds, line ->
-            val speed = speedRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
-            val isProcessing = line.contains("[Merger]", true) ||
-                line.contains("[ExtractAudio]", true) ||
-                line.contains("[ffmpeg]", true) ||
-                line.contains("[EmbedThumbnail]", true) ||
-                line.contains("[Metadata]", true)
-            onProgress(progress.coerceIn(0f, 100f), etaInSeconds, speed, isProcessing)
-        }
-
-        return outputDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.length() }
-            ?: emptyList()
     }
 
     fun cancelProcess(taskId: String): Boolean {
         return runCatching { YoutubeDL.getInstance().destroyProcessById(taskId) }.getOrDefault(false)
+    }
+
+    companion object {
+        private const val ANALYSIS_CACHE_TTL_MS = 15 * 60 * 1000L
+        private const val INFO_JSON_MAX_AGE_MS = 5 * 60 * 60 * 1000L
+        private const val ARIA2C_MIN_BYTES = 20L * 1024L * 1024L
     }
 }

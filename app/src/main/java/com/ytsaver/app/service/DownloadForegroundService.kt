@@ -22,6 +22,7 @@ import com.ytsaver.app.R
 import com.ytsaver.app.YtSaverApplication
 import com.ytsaver.app.core.ErrorMapper
 import com.ytsaver.app.core.FormatUtils
+import com.ytsaver.app.data.model.DownloadStage
 import com.ytsaver.app.data.model.DownloadStatus
 import com.ytsaver.app.data.model.DownloadTask
 import com.ytsaver.app.data.model.HistoryItem
@@ -106,7 +107,9 @@ class DownloadForegroundService : Service() {
                         app.queueRepository.updateTask(taskId) {
                             it.copy(
                                 status = DownloadStatus.QUEUED,
-                                progressPercent = 0f,
+                                progressPercent = -1f,
+                                stage = DownloadStage.PREPARING,
+                                statusDetail = "",
                                 speedText = "",
                                 etaSeconds = -1L,
                                 errorMessage = null
@@ -244,7 +247,11 @@ class DownloadForegroundService : Service() {
                 outputDir = outputDir,
                 tempDir = tempDir,
                 baseFileName = baseName
-            ) { progress, etaSec, speed, isProcessing ->
+            ) { progress, etaSec, speed, stage, detail ->
+                val isProcessing = stage == DownloadStage.MERGING_FFMPEG ||
+                    stage == DownloadStage.EXTRACTING_AUDIO ||
+                    stage == DownloadStage.EMBEDDING_METADATA ||
+                    stage == DownloadStage.CUTTING_FRAGMENT
                 serviceScope.launch {
                     app.queueRepository.updateTask(taskId) { cur ->
                         if (cur.status == DownloadStatus.PAUSED || cur.status == DownloadStatus.CANCELED) {
@@ -253,6 +260,8 @@ class DownloadForegroundService : Service() {
                             cur.copy(
                                 status = if (isProcessing) DownloadStatus.PROCESSING else DownloadStatus.DOWNLOADING,
                                 progressPercent = progress,
+                                stage = stage,
+                                statusDetail = detail,
                                 etaSeconds = etaSec,
                                 speedText = speed
                             )
@@ -267,7 +276,9 @@ class DownloadForegroundService : Service() {
                 ext != "srt" && ext != "vtt" && ext != "ass" && ext != "part" && ext != "ytdl"
             } ?: throw IllegalStateException("Output media file not produced")
 
-            val targetCollection = if (task.spec.outputType == MediaOutputType.AUDIO_MP3) {
+            val targetCollection = if (task.spec.outputType == MediaOutputType.AUDIO_MP3 ||
+                task.spec.outputType == MediaOutputType.AUDIO_M4A
+            ) {
                 StorageSaver.TargetCollection.MUSIC
             } else {
                 StorageSaver.TargetCollection.MOVIES
@@ -482,10 +493,28 @@ class DownloadForegroundService : Service() {
             getString(R.string.notif_downloading_title, activeTasks.size)
         }
 
+        val indeterminate = preparing ||
+            primary == null ||
+            primary.status == DownloadStatus.PROCESSING ||
+            primary.progressPercent < 0f
+
+        val stageText = when (primary?.stage) {
+            DownloadStage.PREPARING -> getString(R.string.stage_preparing)
+            DownloadStage.FETCHING_INFO -> getString(R.string.stage_fetching_info)
+            DownloadStage.CUTTING_FRAGMENT -> getString(R.string.stage_cutting_fragment)
+            DownloadStage.MERGING_FFMPEG -> getString(R.string.status_processing)
+            DownloadStage.EXTRACTING_AUDIO -> getString(R.string.stage_extracting_audio)
+            DownloadStage.EMBEDDING_METADATA -> getString(R.string.stage_embedding_metadata)
+            DownloadStage.DOWNLOADING, null -> getString(R.string.status_downloading)
+        }
+
         val contentText = when {
             preparing || primary == null -> getString(R.string.notif_preparing)
-            primary.status == DownloadStatus.PROCESSING ->
-                "${primary.spec.title} • ${getString(R.string.status_processing)}"
+            indeterminate -> {
+                val detailPart = if (primary.statusDetail.isNotBlank()) " • ${primary.statusDetail}" else ""
+                val speedPart = if (primary.speedText.isNotBlank()) " • ${primary.speedText}" else ""
+                "${primary.spec.title} • $stageText$detailPart$speedPart"
+            }
             else -> {
                 val pct = primary.progressPercent.toInt()
                 val speedPart = if (primary.speedText.isNotBlank()) " • ${primary.speedText}" else ""
@@ -496,8 +525,9 @@ class DownloadForegroundService : Service() {
             }
         }
 
-        val avgProgress = if (activeTasks.isNotEmpty()) {
-            activeTasks.map { it.progressPercent }.average().toInt().coerceIn(0, 100)
+        val knownProgress = activeTasks.map { it.progressPercent }.filter { it >= 0f }
+        val avgProgress = if (knownProgress.isNotEmpty()) {
+            knownProgress.average().toInt().coerceIn(0, 100)
         } else 0
 
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS_ID)
@@ -508,7 +538,7 @@ class DownloadForegroundService : Service() {
             .setContentIntent(openIntent)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .setProgress(100, avgProgress, preparing || primary?.status == DownloadStatus.PROCESSING)
+            .setProgress(100, if (indeterminate) 0 else avgProgress, indeterminate)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 getString(R.string.cancel),

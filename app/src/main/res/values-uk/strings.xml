@@ -59,14 +59,21 @@
     <!-- Detail / Quality / Fragment -->
     <string name="media_details">Параметри потоку</string>
     <string name="format_video_mp4">Відео (MP4)</string>
-    <string name="format_music_mp3">Музика (MP3)</string>
+    <string name="format_music">Музика</string>
+    <string name="format_music_m4a">M4A (Оригінал, найшвидше)</string>
+    <string name="format_music_mp3">MP3 (320k)</string>
     <string name="tiktok_no_watermark">TikTok без водяного знака</string>
     <string name="tiktok_no_watermark_desc">Обирати чистий потік без водяного знака, якщо доступний</string>
     <string name="available_resolutions">Доступні роздільні здатності</string>
+    <string name="loading_formats">Завантаження доступних якостей…</string>
+    <string name="m4a_best_quality_title">M4A Оригінальна доріжка (Найшвидше)</string>
+    <string name="m4a_best_quality_desc">Оригінальний звук без перекодування, з обкладинкою й тегами. Збереження у Music.</string>
     <string name="mp3_best_quality_title">MP3 Найкраща якість (V0 / 320kbps)</string>
-    <string name="mp3_best_quality_desc">Вбудована обкладинка й ID3-теги. Збереження у Music.</string>
+    <string name="mp3_best_quality_desc">Конвертація в MP3 з обкладинкою й ID3-тегами. Збереження у Music.</string>
     <string name="mode_full_file">Весь файл</string>
     <string name="mode_fragment">Фрагмент</string>
+    <string name="precise_cut_title">Точний зріз (повільніше)</string>
+    <string name="precise_cut_desc">Перекодує межі для точності до кадру</string>
     <string name="fragment_range_title">Межі фрагмента</string>
     <string name="start_time_label">Початок (ГГ:ХХ:СС)</string>
     <string name="end_time_label">Кінець (ГГ:ХХ:СС)</string>
@@ -105,6 +112,11 @@
     <string name="status_waiting_wifi">Очікування Wi-Fi</string>
     <string name="status_downloading">Завантаження</string>
     <string name="status_processing">Склейка через FFmpeg…</string>
+    <string name="stage_preparing">Підготовка завантаження…</string>
+    <string name="stage_fetching_info">Отримання потоку…</string>
+    <string name="stage_cutting_fragment">Вирізання фрагмента…</string>
+    <string name="stage_extracting_audio">Витяг аудіодоріжки…</string>
+    <string name="stage_embedding_metadata">Додавання обкладинки й тегів…</string>
     <string name="status_paused">На паузі</string>
     <string name="status_completed">Завершено</string>
     <string name="status_failed">Помилка</string>

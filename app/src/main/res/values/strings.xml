@@ -59,14 +59,21 @@
     <!-- Detail / Quality / Fragment -->
     <string name="media_details">Stream Configuration</string>
     <string name="format_video_mp4">Video (MP4)</string>
-    <string name="format_music_mp3">Music (MP3)</string>
+    <string name="format_music">Music</string>
+    <string name="format_music_m4a">M4A (Fast, Original)</string>
+    <string name="format_music_mp3">MP3 (320k)</string>
     <string name="tiktok_no_watermark">TikTok No Watermark</string>
     <string name="tiktok_no_watermark_desc">Prefer clean stream without watermark when available</string>
     <string name="available_resolutions">Available Resolutions</string>
+    <string name="loading_formats">Loading available qualities…</string>
+    <string name="m4a_best_quality_title">M4A Original Audio (Fastest)</string>
+    <string name="m4a_best_quality_desc">Original audio track without re-encoding, with cover art &amp; tags. Saved to Music.</string>
     <string name="mp3_best_quality_title">MP3 High Quality (V0 / 320kbps)</string>
-    <string name="mp3_best_quality_desc">Includes embedded cover art and ID3 metadata tags. Saved to Music.</string>
+    <string name="mp3_best_quality_desc">Converts audio to MP3 with embedded cover art and ID3 tags. Saved to Music.</string>
     <string name="mode_full_file">Full File</string>
     <string name="mode_fragment">Fragment</string>
+    <string name="precise_cut_title">Precise cut (slower)</string>
+    <string name="precise_cut_desc">Re-encodes boundaries for frame-accurate trimming</string>
     <string name="fragment_range_title">Fragment Trim Range</string>
     <string name="start_time_label">Start (HH:MM:SS)</string>
     <string name="end_time_label">End (HH:MM:SS)</string>
@@ -105,6 +112,11 @@
     <string name="status_waiting_wifi">Waiting for Wi-Fi</string>
     <string name="status_downloading">Downloading</string>
     <string name="status_processing">Merging with FFmpeg…</string>
+    <string name="stage_preparing">Preparing download…</string>
+    <string name="stage_fetching_info">Fetching stream info…</string>
+    <string name="stage_cutting_fragment">Cutting fragment…</string>
+    <string name="stage_extracting_audio">Extracting audio…</string>
+    <string name="stage_embedding_metadata">Embedding cover &amp; tags…</string>
     <string name="status_paused">Paused</string>
     <string name="status_completed">Completed</string>
     <string name="status_failed">Failed</string>

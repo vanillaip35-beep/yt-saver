@@ -140,11 +140,20 @@ private fun QueueTaskCard(
     onRetry: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val stageText = when (task.stage) {
+        com.ytsaver.app.data.model.DownloadStage.PREPARING -> stringResource(R.string.stage_preparing)
+        com.ytsaver.app.data.model.DownloadStage.FETCHING_INFO -> stringResource(R.string.stage_fetching_info)
+        com.ytsaver.app.data.model.DownloadStage.CUTTING_FRAGMENT -> stringResource(R.string.stage_cutting_fragment)
+        com.ytsaver.app.data.model.DownloadStage.MERGING_FFMPEG -> stringResource(R.string.status_processing)
+        com.ytsaver.app.data.model.DownloadStage.EXTRACTING_AUDIO -> stringResource(R.string.stage_extracting_audio)
+        com.ytsaver.app.data.model.DownloadStage.EMBEDDING_METADATA -> stringResource(R.string.stage_embedding_metadata)
+        com.ytsaver.app.data.model.DownloadStage.DOWNLOADING -> stringResource(R.string.status_downloading)
+    }
+
     val statusText = when (task.status) {
         DownloadStatus.QUEUED -> stringResource(R.string.status_queued)
         DownloadStatus.WAITING_WIFI -> stringResource(R.string.status_waiting_wifi)
-        DownloadStatus.DOWNLOADING -> stringResource(R.string.status_downloading)
-        DownloadStatus.PROCESSING -> stringResource(R.string.status_processing)
+        DownloadStatus.DOWNLOADING, DownloadStatus.PROCESSING -> stageText
         DownloadStatus.PAUSED -> stringResource(R.string.status_paused)
         DownloadStatus.COMPLETED -> stringResource(R.string.status_completed)
         DownloadStatus.FAILED -> stringResource(R.string.status_failed)
@@ -152,6 +161,7 @@ private fun QueueTaskCard(
     }
 
     val isActive = task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PROCESSING
+    val isIndeterminate = task.status == DownloadStatus.PROCESSING || task.progressPercent < 0f
 
     HudPanel(accentBorder = isActive, padding = 12.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,7 +210,7 @@ private fun QueueTaskCard(
             }
 
             if (isActive || task.status == DownloadStatus.PAUSED) {
-                if (task.status == DownloadStatus.PROCESSING) {
+                if (isIndeterminate) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = accent,
@@ -223,10 +233,15 @@ private fun QueueTaskCard(
             ) {
                 val metricLine = buildString {
                     append(statusText)
-                    if (task.status == DownloadStatus.DOWNLOADING) {
-                        append(" • ${task.progressPercent.toInt()}%")
+                    if (isActive) {
+                        if (task.progressPercent >= 0f && task.status == DownloadStatus.DOWNLOADING) {
+                            append(" • ${task.progressPercent.toInt()}%")
+                        }
+                        if (task.statusDetail.isNotBlank()) append(" • ${task.statusDetail}")
                         if (task.speedText.isNotBlank()) append(" • ${task.speedText}")
-                        if (task.etaSeconds > 0) append(" • ${FormatUtils.formatDuration(task.etaSeconds)}")
+                        if (task.etaSeconds > 0 && task.progressPercent >= 0f) {
+                            append(" • ${FormatUtils.formatDuration(task.etaSeconds)}")
+                        }
                     }
                 }
                 Text(

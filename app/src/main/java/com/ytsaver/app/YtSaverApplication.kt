@@ -26,6 +26,8 @@ class YtSaverApplication : Application() {
         private set
     lateinit var youtubeDlEngine: YoutubeDlEngine
         private set
+    lateinit var oEmbedClient: OEmbedClient
+        private set
     lateinit var storageSaver: StorageSaver
         private set
     lateinit var updateChecker: UpdateChecker
@@ -40,6 +42,7 @@ class YtSaverApplication : Application() {
         historyRepository = HistoryRepository(this)
         queueRepository = DownloadQueueRepository(this)
         youtubeDlEngine = YoutubeDlEngine(this)
+        oEmbedClient = OEmbedClient()
         storageSaver = StorageSaver(this)
         updateChecker = UpdateChecker()
 

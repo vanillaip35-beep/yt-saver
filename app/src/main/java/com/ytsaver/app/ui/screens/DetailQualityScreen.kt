@@ -3,6 +3,12 @@ package com.ytsaver.app.ui.screens
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +74,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +86,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -103,9 +114,11 @@ import kotlinx.coroutines.delay
 @Composable
 fun DetailQualityScreen(
     video: VideoItemInfo,
+    requestKey: String,
     previewState: PreviewUiState,
     onBack: () -> Unit,
     onLoadPreview: () -> Unit,
+    onReloadPreviewFallback: () -> Unit,
     onSaveThumbnail: () -> Unit,
     onDownload: (
         outputType: MediaOutputType,
@@ -114,6 +127,7 @@ fun DetailQualityScreen(
         isFragment: Boolean,
         startSec: Long,
         endSec: Long,
+        preciseCut: Boolean,
         subtitleLang: String?,
         embedSubs: Boolean
     ) -> Unit
@@ -124,10 +138,10 @@ fun DetailQualityScreen(
     val glow = Color(appearance.glowColorArgb)
     val textColor = Color(appearance.textColorArgb)
 
-    var outputType by remember(video.id) { mutableStateOf(MediaOutputType.VIDEO_MP4) }
-    var tiktokNoWatermark by remember(video.id) { mutableStateOf(true) }
+    var outputType by remember(requestKey) { mutableStateOf(MediaOutputType.VIDEO_MP4) }
+    var tiktokNoWatermark by remember(requestKey) { mutableStateOf(true) }
 
-    val availableQualities = remember(video.id, tiktokNoWatermark) {
+    val availableQualities = remember(video.id, video.qualityOptions, video.watermarkFreeOptions, tiktokNoWatermark) {
         if (video.platform == MediaPlatform.TIKTOK && tiktokNoWatermark && video.watermarkFreeOptions.isNotEmpty()) {
             video.watermarkFreeOptions
         } else {
@@ -135,23 +149,40 @@ fun DetailQualityScreen(
         }
     }
 
-    var selectedQuality by remember(video.id, availableQualities) {
+    var selectedQuality by remember(requestKey, availableQualities) {
         mutableStateOf(
             availableQualities.lastOrNull { it.height <= 1080 } ?: availableQualities.lastOrNull()
         )
     }
 
     val maxDuration = video.durationSeconds.coerceAtLeast(1L)
-    var isFragment by remember(video.id) { mutableStateOf(false) }
-    var startSec by remember(video.id) { mutableLongStateOf(0L) }
-    var endSec by remember(video.id) { mutableLongStateOf(maxDuration) }
-    var startText by remember(video.id) { mutableStateOf(FormatUtils.formatFullHms(0L)) }
-    var endText by remember(video.id) { mutableStateOf(FormatUtils.formatFullHms(maxDuration)) }
-    var loopFragment by remember(video.id) { mutableStateOf(true) }
+    var isFragment by remember(requestKey) { mutableStateOf(false) }
+    var preciseCut by remember(requestKey) { mutableStateOf(false) }
+    var startSec by remember(requestKey) { mutableLongStateOf(0L) }
+    var endSec by remember(requestKey) { mutableLongStateOf(maxDuration) }
+    var startText by remember(requestKey) { mutableStateOf(FormatUtils.formatFullHms(0L)) }
+    var endText by remember(requestKey) { mutableStateOf(FormatUtils.formatFullHms(maxDuration)) }
+    var loopFragment by remember(requestKey) { mutableStateOf(true) }
 
-    var selectedSubLang by remember(video.id) { mutableStateOf<String?>(null) }
-    var embedSubtitles by remember(video.id) { mutableStateOf(true) }
+    LaunchedEffect(video.durationSeconds) {
+        if (video.durationSeconds > 1L) {
+            if (endSec <= 1L || endSec > video.durationSeconds) {
+                endSec = video.durationSeconds
+                endText = FormatUtils.formatFullHms(video.durationSeconds)
+            }
+        }
+    }
+
+    LaunchedEffect(isFragment, video.isMetadataLoading, video.previewStream) {
+        if (isFragment && !video.isMetadataLoading) {
+            onLoadPreview()
+        }
+    }
+
+    var selectedSubLang by remember(requestKey) { mutableStateOf<String?>(null) }
+    var embedSubtitles by remember(requestKey) { mutableStateOf(true) }
     var subsMenuExpanded by remember { mutableStateOf(false) }
+    var triedFallbackForStream by remember(requestKey) { mutableStateOf(false) }
 
     // ExoPlayer for preview when ready
     val exoPlayer = remember(previewState) {
@@ -165,6 +196,14 @@ fun DetailQualityScreen(
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
                 .build().apply {
+                    addListener(object : Player.Listener {
+                        override fun onPlayerError(error: PlaybackException) {
+                            if (!triedFallbackForStream) {
+                                triedFallbackForStream = true
+                                onReloadPreviewFallback()
+                            }
+                        }
+                    })
                     setMediaItem(MediaItem.fromUri(previewState.stream.url))
                     prepare()
                     playWhenReady = true
@@ -197,7 +236,8 @@ fun DetailQualityScreen(
         }
     }
 
-    val fullSizeBytes = if (outputType == MediaOutputType.AUDIO_MP3) {
+    val isAudioMode = outputType == MediaOutputType.AUDIO_M4A || outputType == MediaOutputType.AUDIO_MP3
+    val fullSizeBytes = if (isAudioMode) {
         video.bestAudioSizeBytes
     } else {
         selectedQuality?.approxSizeBytes ?: 0L
@@ -238,7 +278,7 @@ fun DetailQualityScreen(
                 PlatformBadge(platform = video.platform)
             }
 
-            // Video info card
+            // Video info card (instant from oEmbed, enriched by yt-dlp)
             HudPanel(accentBorder = true, padding = 12.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -291,34 +331,66 @@ fun DetailQualityScreen(
                 }
             }
 
-            // Output Type: MP4 vs MP3
+            // Output Type: Video (MP4) vs Music (M4A default / MP3)
             HudPanel(padding = 12.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FilterChip(
-                        selected = outputType == MediaOutputType.VIDEO_MP4,
-                        onClick = { outputType = MediaOutputType.VIDEO_MP4 },
-                        label = { Text(stringResource(R.string.format_video_mp4)) },
-                        leadingIcon = { Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.24f),
-                            selectedLabelColor = accent
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterChip(
+                            selected = outputType == MediaOutputType.VIDEO_MP4,
+                            onClick = { outputType = MediaOutputType.VIDEO_MP4 },
+                            label = { Text(stringResource(R.string.format_video_mp4)) },
+                            leadingIcon = { Icon(Icons.Rounded.Movie, null, Modifier.size(18.dp)) },
+                            modifier = Modifier.weight(1f),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accent.copy(alpha = 0.24f),
+                                selectedLabelColor = accent
+                            )
                         )
-                    )
-                    FilterChip(
-                        selected = outputType == MediaOutputType.AUDIO_MP3,
-                        onClick = { outputType = MediaOutputType.AUDIO_MP3 },
-                        label = { Text(stringResource(R.string.format_music_mp3)) },
-                        leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.24f),
-                            selectedLabelColor = accent
+                        FilterChip(
+                            selected = isAudioMode,
+                            onClick = {
+                                if (!isAudioMode) outputType = MediaOutputType.AUDIO_M4A
+                            },
+                            label = { Text(stringResource(R.string.format_music)) },
+                            leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) },
+                            modifier = Modifier.weight(1f),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accent.copy(alpha = 0.24f),
+                                selectedLabelColor = accent
+                            )
                         )
-                    )
+                    }
+
+                    if (isAudioMode) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FilterChip(
+                                selected = outputType == MediaOutputType.AUDIO_M4A,
+                                onClick = { outputType = MediaOutputType.AUDIO_M4A },
+                                label = { Text(stringResource(R.string.format_music_m4a)) },
+                                modifier = Modifier.weight(1f),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.20f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                            FilterChip(
+                                selected = outputType == MediaOutputType.AUDIO_MP3,
+                                onClick = { outputType = MediaOutputType.AUDIO_MP3 },
+                                label = { Text(stringResource(R.string.format_music_mp3)) },
+                                modifier = Modifier.weight(1f),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.20f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                        }
+                    }
                 }
             }
 
@@ -351,17 +423,34 @@ fun DetailQualityScreen(
                 }
             }
 
-            // Quality selector (MP4) or MP3 info card
+            // Quality selector (MP4) or Audio info card (with shimmer while yt-dlp finishes)
             HudPanel(padding = 12.dp) {
-                if (outputType == MediaOutputType.AUDIO_MP3) {
+                if (video.isMetadataLoading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(R.string.loading_formats),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent
+                        )
+                        ShimmerQualityGrid(accent = accent)
+                    }
+                } else if (isAudioMode) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = stringResource(R.string.mp3_best_quality_title),
+                            text = if (outputType == MediaOutputType.AUDIO_M4A) {
+                                stringResource(R.string.m4a_best_quality_title)
+                            } else {
+                                stringResource(R.string.mp3_best_quality_title)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = accent
                         )
                         Text(
-                            text = stringResource(R.string.mp3_best_quality_desc),
+                            text = if (outputType == MediaOutputType.AUDIO_M4A) {
+                                stringResource(R.string.m4a_best_quality_desc)
+                            } else {
+                                stringResource(R.string.mp3_best_quality_desc)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = textColor.copy(alpha = 0.8f)
                         )
@@ -438,7 +527,7 @@ fun DetailQualityScreen(
             }
 
             // Subtitles (for MP4 when subtitles exist)
-            if (outputType == MediaOutputType.VIDEO_MP4 && video.subtitles.isNotEmpty()) {
+            if (!video.isMetadataLoading && outputType == MediaOutputType.VIDEO_MP4 && video.subtitles.isNotEmpty()) {
                 HudPanel(padding = 12.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -519,7 +608,7 @@ fun DetailQualityScreen(
             }
 
             // Full File vs Fragment Clipper + Media3 ExoPlayer Preview
-            if (video.durationSeconds > 1L) {
+            if (!video.isMetadataLoading && video.durationSeconds > 1L) {
                 HudPanel(accentBorder = isFragment, padding = 12.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -749,6 +838,34 @@ fun DetailQualityScreen(
                                     color = glow
                                 )
                             }
+
+                            // Precise cut toggle (default false = fast stream copy)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.precise_cut_title),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.precise_cut_desc),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textColor.copy(alpha = 0.68f)
+                                    )
+                                }
+                                Switch(
+                                    checked = preciseCut,
+                                    onCheckedChange = { preciseCut = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = accent,
+                                        checkedTrackColor = accent.copy(alpha = 0.35f)
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -756,9 +873,14 @@ fun DetailQualityScreen(
 
             // Download Action
             HudButton(
-                text = stringResource(R.string.download),
+                text = if (video.isMetadataLoading) {
+                    stringResource(R.string.loading_formats)
+                } else {
+                    stringResource(R.string.download)
+                },
                 icon = Icons.Rounded.Download,
                 isPrimary = true,
+                enabled = !video.isMetadataLoading,
                 onClick = {
                     onDownload(
                         outputType,
@@ -767,6 +889,7 @@ fun DetailQualityScreen(
                         isFragment,
                         startSec,
                         endSec,
+                        preciseCut,
                         selectedSubLang,
                         embedSubtitles
                     )
@@ -774,6 +897,43 @@ fun DetailQualityScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShimmerQualityGrid(accent: Color) {
+    val transition = rememberInfiniteTransition(label = "quality_shimmer")
+    val shift by transition.animateFloat(
+        initialValue = -200f,
+        targetValue = 600f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_x"
+    )
+    val brush = Brush.linearGradient(
+        colors = listOf(
+            accent.copy(alpha = 0.08f),
+            accent.copy(alpha = 0.24f),
+            accent.copy(alpha = 0.08f)
+        ),
+        start = Offset(shift - 200f, 0f),
+        end = Offset(shift, 120f)
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        repeat(4) {
+            Box(
+                modifier = Modifier
+                    .size(width = 88.dp, height = 64.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(brush)
+            )
         }
     }
 }

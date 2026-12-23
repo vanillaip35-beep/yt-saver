@@ -117,6 +117,7 @@ fun PlaylistScreen(
 
             HudPanel(padding = 12.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isAudio = outputType == MediaOutputType.AUDIO_M4A || outputType == MediaOutputType.AUDIO_MP3
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -132,15 +133,43 @@ fun PlaylistScreen(
                             )
                         )
                         FilterChip(
-                            selected = outputType == MediaOutputType.AUDIO_MP3,
-                            onClick = { outputType = MediaOutputType.AUDIO_MP3 },
-                            label = { Text(stringResource(R.string.format_music_mp3)) },
+                            selected = isAudio,
+                            onClick = {
+                                if (!isAudio) outputType = MediaOutputType.AUDIO_M4A
+                            },
+                            label = { Text(stringResource(R.string.format_music)) },
                             leadingIcon = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(16.dp)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accent.copy(alpha = 0.25f),
                                 selectedLabelColor = accent
                             )
                         )
+                    }
+
+                    if (isAudio) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = outputType == MediaOutputType.AUDIO_M4A,
+                                onClick = { outputType = MediaOutputType.AUDIO_M4A },
+                                label = { Text(stringResource(R.string.format_music_m4a)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                            FilterChip(
+                                selected = outputType == MediaOutputType.AUDIO_MP3,
+                                onClick = { outputType = MediaOutputType.AUDIO_MP3 },
+                                label = { Text(stringResource(R.string.format_music_mp3)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = accent
+                                )
+                            )
+                        }
                     }
 
                     if (outputType == MediaOutputType.VIDEO_MP4) {
