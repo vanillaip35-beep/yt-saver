@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_home">Головна</string>
+    <string name="nav_queue">Черга</string>
+    <string name="nav_history">Історія</string>
+    <string name="nav_appearance">Вигляд</string>
+    <string name="nav_settings">Налаштування</string>
+
+    <!-- Common -->
+    <string name="paste">Вставити</string>
+    <string name="find">Знайти</string>
+    <string name="cancel">Скасувати</string>
+    <string name="close">Закрити</string>
+    <string name="ok">ОК</string>
+    <string name="save">Зберегти</string>
+    <string name="apply">Застосувати</string>
+    <string name="delete">Видалити</string>
+    <string name="share">Поділитися</string>
+    <string name="open">Відкрити</string>
+    <string name="retry">Повторити</string>
+    <string name="pause">Пауза</string>
+    <string name="resume">Відновити</string>
+    <string name="download">Завантажити</string>
+    <string name="add_to_queue">Додати в чергу</string>
+    <string name="reset_default">Скинути до стандартного</string>
+    <string name="loading">Завантаження…</string>
+    <string name="unknown_author">Невідомий автор</string>
+    <string name="unknown_size">~</string>
+    <string name="back">Назад</string>
+    <string name="clear">Очистити</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Пропустити</string>
+    <string name="onboarding_next">Далі</string>
+    <string name="onboarding_start">Запустити HUD</string>
+    <string name="onboarding_title_1">Універсальний медіа-рушій</string>
+    <string name="onboarding_desc_1">Завантажуйте відео до 4K MP4 або якісний MP3 з обкладинкою й тегами з YouTube, TikTok, Instagram, X, SoundCloud та 1000+ сайтів.</string>
+    <string name="onboarding_title_2">Точне вирізання фрагментів</string>
+    <string name="onboarding_desc_2">Переглядайте потік прямо в додатку та вирізайте потрібний відрізок часу для відео чи музики — у галерею потрапить лише вибрана частина.</string>
+    <string name="onboarding_title_3">Повна кастомізація HUD</string>
+    <string name="onboarding_desc_3">Налаштуйте кольори, шрифти, GIF-фони, неонове світіння та іконку. Надайте дозвіл на сповіщення для відображення прогресу у фоні.</string>
+    <string name="onboarding_enable_notifications">Увімкнути сповіщення</string>
+    <string name="onboarding_notifications_granted">Сповіщення дозволено</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">УНІВЕРСАЛЬНИЙ HUD ЗАВАНТАЖЕННЯ МЕДІА</string>
+    <string name="url_hint">Вставте посилання YouTube, TikTok, Instagram, X…</string>
+    <string name="clipboard_detected_title">Знайдено посилання в буфері обміну</string>
+    <string name="clipboard_paste_analyze">Вставити і знайти</string>
+    <string name="analyzing_link">Сканування метаданих потоку…</string>
+    <string name="engine_initializing">Ініціалізація yt-dlp та FFmpeg…</string>
+    <string name="engine_ready">Рушій готовий</string>
+    <string name="engine_updating">Оновлення yt-dlp…</string>
+    <string name="supported_platforms">Підтримувані платформи</string>
+    <string name="platform_other">Веб-медіа</string>
+    <string name="enter_valid_url">Введіть коректне http/https посилання</string>
+
+    <!-- Detail / Quality / Fragment -->
+    <string name="media_details">Параметри потоку</string>
+    <string name="format_video_mp4">Відео (MP4)</string>
+    <string name="format_music_mp3">Музика (MP3)</string>
+    <string name="tiktok_no_watermark">TikTok без водяного знака</string>
+    <string name="tiktok_no_watermark_desc">Обирати чистий потік без водяного знака, якщо доступний</string>
+    <string name="available_resolutions">Доступні роздільні здатності</string>
+    <string name="mp3_best_quality_title">MP3 Найкраща якість (V0 / 320kbps)</string>
+    <string name="mp3_best_quality_desc">Вбудована обкладинка й ID3-теги. Збереження у Music.</string>
+    <string name="mode_full_file">Весь файл</string>
+    <string name="mode_fragment">Фрагмент</string>
+    <string name="fragment_range_title">Межі фрагмента</string>
+    <string name="start_time_label">Початок (ГГ:ХХ:СС)</string>
+    <string name="end_time_label">Кінець (ГГ:ХХ:СС)</string>
+    <string name="fragment_duration">Фрагмент: %1$s</string>
+    <string name="estimated_size">Приблизно: %1$s</string>
+    <string name="preview_player_title">Попередній перегляд (до 720p)</string>
+    <string name="load_preview">Завантажити перегляд</string>
+    <string name="loading_preview">Підключення потоку…</string>
+    <string name="preview_unavailable">Попередній перегляд недоступний для цього потоку</string>
+    <string name="loop_fragment">Зациклити фрагмент</string>
+    <string name="seek_to_start">До початку</string>
+    <string name="subtitles_title">Субтитри</string>
+    <string name="subtitles_none">Без субтитрів</string>
+    <string name="subtitles_embed">Вбудувати субтитри</string>
+    <string name="save_thumbnail">Зберегти мініатюру</string>
+    <string name="thumbnail_saved">Мініатюру збережено в Pictures</string>
+    <string name="thumbnail_save_failed">Не вдалося зберегти мініатюру</string>
+    <string name="download_started">Додано до черги завантажень</string>
+    <string name="codec_badge_format">%1$s • %2$dfps</string>
+    <string name="no_video_formats_found">Окремих MP4-форматів не знайдено; буде використано найкращий сумісний потік.</string>
+
+    <!-- Playlist -->
+    <string name="playlist_title">Знайдено плейлист</string>
+    <string name="playlist_count">Знайдено відео: %1$d</string>
+    <string name="select_all">Вибрати всі</string>
+    <string name="deselect_all">Зняти вибір</string>
+    <string name="playlist_quality">Якість для вибраних</string>
+    <string name="download_selected">Завантажити вибрані (%1$d)</string>
+    <string name="best_available">Найкраща доступна</string>
+
+    <!-- Queue -->
+    <string name="queue_title">Черга завантажень</string>
+    <string name="queue_empty">Немає активних завантажень у черзі</string>
+    <string name="clear_completed">Очистити завершені</string>
+    <string name="status_queued">У черзі</string>
+    <string name="status_waiting_wifi">Очікування Wi-Fi</string>
+    <string name="status_downloading">Завантаження</string>
+    <string name="status_processing">Склейка через FFmpeg…</string>
+    <string name="status_paused">На паузі</string>
+    <string name="status_completed">Завершено</string>
+    <string name="status_failed">Помилка</string>
+    <string name="status_canceled">Скасовано</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_downloads">Завантаження</string>
+    <string name="notif_channel_downloads_desc">Прогрес активних завантажень та керування</string>
+    <string name="notif_downloading_title">Завантаження (активних: %1$d)</string>
+    <string name="notif_preparing">Підготовка завантаження…</string>
+    <string name="notif_completed_title">Завантаження завершено</string>
+    <string name="notif_failed_title">Помилка завантаження</string>
+
+    <!-- History -->
+    <string name="history_title">Історія завантажень</string>
+    <string name="history_search_hint">Пошук за назвою, автором, платформою…</string>
+    <string name="history_empty">Історія завантажень поки порожня</string>
+    <string name="history_delete_confirm_title">Видалити з історії?</string>
+    <string name="history_delete_confirm_desc">Можна прибрати лише запис або також видалити файл з пристрою.</string>
+    <string name="delete_entry_only">Лише запис</string>
+    <string name="delete_with_file">Запис і файл</string>
+    <string name="file_open_error">Неможливо відкрити файл — можливо, його переміщено або видалено</string>
+
+    <!-- Appearance -->
+    <string name="appearance_title">Вигляд та HUD</string>
+    <string name="theme_presets">Готові теми</string>
+    <string name="preset_cyber_neon">Cyber Neon</string>
+    <string name="preset_dark">Темна</string>
+    <string name="preset_amoled">AMOLED</string>
+    <string name="preset_light">Світла</string>
+    <string name="colors_section">Кольори (Палітра та HEX)</string>
+    <string name="color_accent">Акцент</string>
+    <string name="color_background">Фон</string>
+    <string name="color_text">Текст</string>
+    <string name="color_glow">Неон-свічення</string>
+    <string name="hex_input_label">HEX-колір (#RRGGBB)</string>
+    <string name="backgrounds_section">Фон екранів (Картинка / GIF)</string>
+    <string name="screen_global">Усі екрани (Глобальний)</string>
+    <string name="screen_home">Головний екран</string>
+    <string name="screen_detail">Якість і фрагмент</string>
+    <string name="screen_queue">Екран черги</string>
+    <string name="screen_history">Екран історії</string>
+    <string name="screen_appearance">Екран вигляду</string>
+    <string name="screen_settings">Екран налаштувань</string>
+    <string name="pick_image_gif">Обрати фото / GIF</string>
+    <string name="custom_elements_section">Власні зображення інтерфейсу</string>
+    <string name="custom_logo">Зображення логотипа</string>
+    <string name="custom_header">Зображення шапки</string>
+    <string name="custom_button">Текстура кнопок</string>
+    <string name="typography_section">Шрифти та типографіка</string>
+    <string name="font_default">Системний Sans</string>
+    <string name="font_mono">HUD Monospace</string>
+    <string name="font_serif">Serif</string>
+    <string name="font_condensed">Технічний Condensed</string>
+    <string name="font_custom">Власний (.ttf)</string>
+    <string name="import_ttf">Імпортувати .ttf</string>
+    <string name="custom_font_loaded">Власний шрифт активний</string>
+    <string name="text_scale">Розмір тексту: %1$d%%</string>
+    <string name="geometry_effects_section">Панелі та ефекти</string>
+    <string name="corner_radius">Заокруглення кутів: %1$ddp</string>
+    <string name="panel_opacity">Прозорість панелей: %1$d%%</string>
+    <string name="panel_blur">Розмиття фону: %1$ddp</string>
+    <string name="neon_intensity">Сила неону: %1$d%%</string>
+    <string name="animation_speed">Швидкість анімацій: %1$.1fx</string>
+    <string name="effect_grid">HUD-сітка</string>
+    <string name="effect_particles">Частинки</string>
+    <string name="effect_scanlines">Сканлінії</string>
+    <string name="app_icon_section">Іконка додатка</string>
+    <string name="icon_default">Кібер-ціан</string>
+    <string name="icon_neon">Неоновий пульс</string>
+    <string name="icon_amoled">AMOLED-зелений</string>
+    <string name="icon_light">Чистий синій</string>
+    <string name="icon_changed_toast">Іконку змінено (лаунчер оновиться за мить)</string>
+    <string name="theme_io_section">Експорт та імпорт теми</string>
+    <string name="export_theme">Експорт .json</string>
+    <string name="import_theme">Імпорт .json</string>
+    <string name="theme_exported">Тему експортовано</string>
+    <string name="theme_imported">Тему імпортовано</string>
+    <string name="theme_import_error">Некоректний JSON-файл теми</string>
+    <string name="theme_reset_done">Тему скинуто до стандартної Cyber Neon</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Налаштування</string>
+    <string name="storage_section">Збереження та назви файлів</string>
+    <string name="save_location">Місце збереження</string>
+    <string name="location_gallery">Галерея (Movies / Music)</string>
+    <string name="location_saf">Власна тека (SAF)</string>
+    <string name="choose_folder">Обрати теку</string>
+    <string name="reset_to_gallery">У галерею</string>
+    <string name="filename_template">Шаблон назви файлу</string>
+    <string name="template_tokens_hint">Змінні: {title}, {uploader}, {quality}, {id}, {date}</string>
+    <string name="downloads_section">Рушій та черга</string>
+    <string name="preferred_codec">Бажаний відеокодек</string>
+    <string name="codec_auto_gallery">Авто (H.264 ≤1080p, VP9 2K/4K)</string>
+    <string name="codec_h264">H.264 (AVC)</string>
+    <string name="codec_vp9">VP9</string>
+    <string name="codec_av1">AV1</string>
+    <string name="max_concurrent">Одночасних завантажень: %1$d</string>
+    <string name="wifi_only">Завантажувати лише через Wi-Fi</string>
+    <string name="auto_update_engine">Автооновлення yt-dlp при запуску</string>
+    <string name="update_engine_btn">Оновити рушій</string>
+    <string name="engine_version_label">Версія yt-dlp: %1$s</string>
+    <string name="engine_updated_done">Рушій успішно оновлено</string>
+    <string name="engine_already_up_to_date">Встановлено найновішу версію рушія</string>
+    <string name="engine_update_failed">Помилка оновлення рушія: %1$s</string>
+    <string name="updates_about_section">Оновлення та Про додаток</string>
+    <string name="check_app_updates">Перевірити оновлення</string>
+    <string name="checking_updates">Перевірка GitHub Releases…</string>
+    <string name="update_available_title">Доступна нова версія: %1$s</string>
+    <string name="update_latest_already">У вас вже остання версія (%1$s)</string>
+    <string name="update_check_failed">Не вдалося перевірити оновлення: %1$s</string>
+    <string name="download_update">Відкрити реліз</string>
+    <string name="about_title">Про додаток</string>
+    <string name="app_version_text">Версія %1$s</string>
+    <string name="github_repo_btn">Відкрити GitHub</string>
+    <string name="legal_disclaimer">Застереження: Користувач самостійно несе повну відповідальність за завантажений контент. Завантажуйте лише ті матеріали, на які маєте законне право або дозвіл правовласника.</string>
+
+    <!-- Errors -->
+    <string name="err_no_internet">Немає підключення до інтернету. Перевірте Wi-Fi або мобільну мережу.</string>
+    <string name="err_video_unavailable">Відео недоступне, приватне або видалене.</string>
+    <string name="err_age_restricted">Відео має вікове обмеження або потребує авторизації.</string>
+    <string name="err_engine_update_needed">Платформа відхилила запит. Оновіть рушій yt-dlp у налаштуваннях.</string>
+    <string name="err_unsupported_url">Посилання не підтримується або не розпізнано.</string>
+    <string name="err_generic">Помилка обробки: %1$s</string>
+    <string name="show_details">Технічні деталі</string>
+</resources>

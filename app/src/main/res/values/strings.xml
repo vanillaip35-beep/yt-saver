@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_history">History</string>
+    <string name="nav_appearance">Appearance</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="paste">Paste</string>
+    <string name="find">Find</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
+    <string name="save">Save</string>
+    <string name="apply">Apply</string>
+    <string name="delete">Delete</string>
+    <string name="share">Share</string>
+    <string name="open">Open</string>
+    <string name="retry">Retry</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="download">Download</string>
+    <string name="add_to_queue">Add to Queue</string>
+    <string name="reset_default">Reset to Default</string>
+    <string name="loading">Loading…</string>
+    <string name="unknown_author">Unknown author</string>
+    <string name="unknown_size">~</string>
+    <string name="back">Back</string>
+    <string name="clear">Clear</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Launch HUD</string>
+    <string name="onboarding_title_1">Universal Media Engine</string>
+    <string name="onboarding_desc_1">Download videos up to 4K MP4 or crystal-clear MP3 with embedded artwork from YouTube, TikTok, Instagram, X, SoundCloud, and 1000+ platforms.</string>
+    <string name="onboarding_title_2">Precision Fragment Clipper</string>
+    <string name="onboarding_desc_2">Preview streams directly in-app and cut exact start-to-end segments for both video and audio—saving only the part you need.</string>
+    <string name="onboarding_title_3">Total HUD Customization</string>
+    <string name="onboarding_desc_3">Customize every color, font, GIF wallpaper, neon glow, and launcher icon. Grant notification permission so background downloads stay visible.</string>
+    <string name="onboarding_enable_notifications">Enable Notifications</string>
+    <string name="onboarding_notifications_granted">Notifications Enabled</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">UNIVERSAL MEDIA EXTRACTION HUD</string>
+    <string name="url_hint">Paste YouTube, TikTok, Instagram, X… link</string>
+    <string name="clipboard_detected_title">Link detected in clipboard</string>
+    <string name="clipboard_paste_analyze">Paste &amp; Analyze</string>
+    <string name="analyzing_link">Scanning stream metadata…</string>
+    <string name="engine_initializing">Initializing yt-dlp &amp; FFmpeg…</string>
+    <string name="engine_ready">Engine Ready</string>
+    <string name="engine_updating">Updating yt-dlp…</string>
+    <string name="supported_platforms">Supported Platforms</string>
+    <string name="platform_other">Web Media</string>
+    <string name="enter_valid_url">Please enter a valid http/https link</string>
+
+    <!-- Detail / Quality / Fragment -->
+    <string name="media_details">Stream Configuration</string>
+    <string name="format_video_mp4">Video (MP4)</string>
+    <string name="format_music_mp3">Music (MP3)</string>
+    <string name="tiktok_no_watermark">TikTok No Watermark</string>
+    <string name="tiktok_no_watermark_desc">Prefer clean stream without watermark when available</string>
+    <string name="available_resolutions">Available Resolutions</string>
+    <string name="mp3_best_quality_title">MP3 High Quality (V0 / 320kbps)</string>
+    <string name="mp3_best_quality_desc">Includes embedded cover art and ID3 metadata tags. Saved to Music.</string>
+    <string name="mode_full_file">Full File</string>
+    <string name="mode_fragment">Fragment</string>
+    <string name="fragment_range_title">Fragment Trim Range</string>
+    <string name="start_time_label">Start (HH:MM:SS)</string>
+    <string name="end_time_label">End (HH:MM:SS)</string>
+    <string name="fragment_duration">Fragment: %1$s</string>
+    <string name="estimated_size">Est. size: %1$s</string>
+    <string name="preview_player_title">Stream Preview (up to 720p)</string>
+    <string name="load_preview">Load Preview</string>
+    <string name="loading_preview">Loading stream…</string>
+    <string name="preview_unavailable">Preview unavailable for this stream</string>
+    <string name="loop_fragment">Loop fragment</string>
+    <string name="seek_to_start">Jump to start</string>
+    <string name="subtitles_title">Subtitles</string>
+    <string name="subtitles_none">No subtitles</string>
+    <string name="subtitles_embed">Embed subtitles</string>
+    <string name="save_thumbnail">Save Thumbnail</string>
+    <string name="thumbnail_saved">Thumbnail saved to Pictures</string>
+    <string name="thumbnail_save_failed">Failed to save thumbnail</string>
+    <string name="download_started">Added to download queue</string>
+    <string name="codec_badge_format">%1$s • %2$dfps</string>
+    <string name="no_video_formats_found">No separate MP4 resolutions found; best compatible stream will be used.</string>
+
+    <!-- Playlist -->
+    <string name="playlist_title">Playlist Detected</string>
+    <string name="playlist_count">%1$d items found</string>
+    <string name="select_all">Select All</string>
+    <string name="deselect_all">Deselect All</string>
+    <string name="playlist_quality">Quality for selected</string>
+    <string name="download_selected">Download Selected (%1$d)</string>
+    <string name="best_available">Best Available</string>
+
+    <!-- Queue -->
+    <string name="queue_title">Download Queue</string>
+    <string name="queue_empty">No active or queued downloads</string>
+    <string name="clear_completed">Clear Finished</string>
+    <string name="status_queued">Queued</string>
+    <string name="status_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="status_downloading">Downloading</string>
+    <string name="status_processing">Merging with FFmpeg…</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_completed">Completed</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_canceled">Canceled</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_downloads">Downloads</string>
+    <string name="notif_channel_downloads_desc">Active media download progress and controls</string>
+    <string name="notif_downloading_title">Downloading (%1$d active)</string>
+    <string name="notif_preparing">Preparing download…</string>
+    <string name="notif_completed_title">Download complete</string>
+    <string name="notif_failed_title">Download failed</string>
+
+    <!-- History -->
+    <string name="history_title">Download History</string>
+    <string name="history_search_hint">Search by title, author, platform…</string>
+    <string name="history_empty">No downloads recorded yet</string>
+    <string name="history_delete_confirm_title">Remove from history?</string>
+    <string name="history_delete_confirm_desc">You can remove only the entry or also delete the saved file.</string>
+    <string name="delete_entry_only">Entry only</string>
+    <string name="delete_with_file">Entry &amp; File</string>
+    <string name="file_open_error">Cannot open file — it may have been moved or deleted</string>
+
+    <!-- Appearance -->
+    <string name="appearance_title">Appearance &amp; HUD</string>
+    <string name="theme_presets">Theme Presets</string>
+    <string name="preset_cyber_neon">Cyber Neon</string>
+    <string name="preset_dark">Dark</string>
+    <string name="preset_amoled">AMOLED</string>
+    <string name="preset_light">Light</string>
+    <string name="colors_section">Colors (Palette &amp; HEX)</string>
+    <string name="color_accent">Accent</string>
+    <string name="color_background">Background</string>
+    <string name="color_text">Text</string>
+    <string name="color_glow">Neon Glow</string>
+    <string name="hex_input_label">HEX Color (#RRGGBB)</string>
+    <string name="backgrounds_section">Screen Backgrounds (Image / GIF)</string>
+    <string name="screen_global">All Screens (Global)</string>
+    <string name="screen_home">Home Screen</string>
+    <string name="screen_detail">Quality &amp; Clipper</string>
+    <string name="screen_queue">Queue Screen</string>
+    <string name="screen_history">History Screen</string>
+    <string name="screen_appearance">Appearance Screen</string>
+    <string name="screen_settings">Settings Screen</string>
+    <string name="pick_image_gif">Pick Image / GIF</string>
+    <string name="custom_elements_section">Custom UI Graphics</string>
+    <string name="custom_logo">App Logo Image</string>
+    <string name="custom_header">Header Banner Image</string>
+    <string name="custom_button">Button Texture Image</string>
+    <string name="typography_section">Typography &amp; Fonts</string>
+    <string name="font_default">System Sans</string>
+    <string name="font_mono">HUD Monospace</string>
+    <string name="font_serif">Editorial Serif</string>
+    <string name="font_condensed">Tech Condensed</string>
+    <string name="font_custom">Custom (.ttf)</string>
+    <string name="import_ttf">Import .ttf Font</string>
+    <string name="custom_font_loaded">Custom font active</string>
+    <string name="text_scale">Text Size: %1$d%%</string>
+    <string name="geometry_effects_section">Panels &amp; Visual Effects</string>
+    <string name="corner_radius">Corner Radius: %1$ddp</string>
+    <string name="panel_opacity">Panel Opacity: %1$d%%</string>
+    <string name="panel_blur">Background Blur: %1$ddp</string>
+    <string name="neon_intensity">Neon Glow Strength: %1$d%%</string>
+    <string name="animation_speed">Animation Speed: %1$.1fx</string>
+    <string name="effect_grid">HUD Grid</string>
+    <string name="effect_particles">Floating Particles</string>
+    <string name="effect_scanlines">Scanlines Overlay</string>
+    <string name="app_icon_section">Launcher App Icon</string>
+    <string name="icon_default">Cyber Cyan</string>
+    <string name="icon_neon">Neon Pulse</string>
+    <string name="icon_amoled">AMOLED Green</string>
+    <string name="icon_light">Clean Blue</string>
+    <string name="icon_changed_toast">App icon updated (launcher may take a moment to refresh)</string>
+    <string name="theme_io_section">Theme Backup</string>
+    <string name="export_theme">Export .json</string>
+    <string name="import_theme">Import .json</string>
+    <string name="theme_exported">Theme exported successfully</string>
+    <string name="theme_imported">Theme imported successfully</string>
+    <string name="theme_import_error">Invalid theme JSON file</string>
+    <string name="theme_reset_done">Theme reset to Cyber Neon defaults</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="storage_section">Storage &amp; Naming</string>
+    <string name="save_location">Save Location</string>
+    <string name="location_gallery">Default Gallery (Movies / Music)</string>
+    <string name="location_saf">Custom Folder (SAF)</string>
+    <string name="choose_folder">Choose Folder</string>
+    <string name="reset_to_gallery">Use Gallery</string>
+    <string name="filename_template">Filename Template</string>
+    <string name="template_tokens_hint">Tokens: {title}, {uploader}, {quality}, {id}, {date}</string>
+    <string name="downloads_section">Engine &amp; Queue</string>
+    <string name="preferred_codec">Preferred Video Codec</string>
+    <string name="codec_auto_gallery">Auto (H.264 ≤1080p, VP9 2K/4K)</string>
+    <string name="codec_h264">H.264 (AVC)</string>
+    <string name="codec_vp9">VP9</string>
+    <string name="codec_av1">AV1</string>
+    <string name="max_concurrent">Concurrent Downloads: %1$d</string>
+    <string name="wifi_only">Download only over Wi-Fi</string>
+    <string name="auto_update_engine">Auto-update yt-dlp on launch</string>
+    <string name="update_engine_btn">Update Engine</string>
+    <string name="engine_version_label">yt-dlp version: %1$s</string>
+    <string name="engine_updated_done">Engine updated successfully</string>
+    <string name="engine_already_up_to_date">Engine is already up to date</string>
+    <string name="engine_update_failed">Engine update failed: %1$s</string>
+    <string name="updates_about_section">Updates &amp; About</string>
+    <string name="check_app_updates">Check for App Updates</string>
+    <string name="checking_updates">Checking GitHub Releases…</string>
+    <string name="update_available_title">New Version Available: %1$s</string>
+    <string name="update_latest_already">You are on the latest version (%1$s)</string>
+    <string name="update_check_failed">Could not check updates: %1$s</string>
+    <string name="download_update">Open Release</string>
+    <string name="about_title">About</string>
+    <string name="app_version_text">Version %1$s</string>
+    <string name="github_repo_btn">Open GitHub Repository</string>
+    <string name="legal_disclaimer">Legal Notice: You are solely responsible for the content you download. Only download media that you own, have permission to download, or that is in the public domain / appropriately licensed.</string>
+
+    <!-- Errors -->
+    <string name="err_no_internet">No internet connection. Please check Wi-Fi or mobile data.</string>
+    <string name="err_video_unavailable">This video is unavailable, private, or has been removed.</string>
+    <string name="err_age_restricted">This video is age-restricted or requires authentication.</string>
+    <string name="err_engine_update_needed">Platform extractor rejected the request. Please update the yt-dlp engine in Settings.</string>
+    <string name="err_unsupported_url">This link is not supported or could not be parsed.</string>
+    <string name="err_generic">Extraction error: %1$s</string>
+    <string name="show_details">Technical Details</string>
+</resources>
